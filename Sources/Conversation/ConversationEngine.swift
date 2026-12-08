@@ -300,6 +300,11 @@ final class ConversationEngine: ObservableObject {
             handleStocks(text, question)
             return
         }
+        // One company's share price ("what is Apple stock at"): answered on the phone from Yahoo Finance.
+        if pendingReminder == nil, let company = StockLookup.parse(text) {
+            handleStockLookup(text, company)
+            return
+        }
         if pendingReminder != nil || ReminderParser.isReminderRequest(text) || ReminderParser.isListRequest(text) || ReminderParser.isCancelAll(text) {
             handleReminder(text)
             return
@@ -567,6 +572,19 @@ final class ConversationEngine: ObservableObject {
             guard let answer = await self?.stocks.spokenAnswer(question) else { return }
             guard let self, self.replyID == id, !Task.isCancelled else { return }
             self.speakLocal(answer, isPrivate: true)
+        }
+    }
+
+    private func handleStockLookup(_ text: String, _ company: String) {
+        turns.append(ChatTurn(role: .user, text: text))
+        phase = .thinking
+        liveReply = ""
+        let id = UUID()
+        replyID = id
+        replyTask = Task { [weak self] in
+            let answer = await StockLookup.answer(company)
+            guard let self, self.replyID == id, !Task.isCancelled else { return }
+            self.speakLocal(answer, isPrivate: false)
         }
     }
 
