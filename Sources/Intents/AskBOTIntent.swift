@@ -3,9 +3,10 @@ import Foundation
 
 /// "Hey Siri, ask Freddy": a quick question that works with the phone locked. Siri speaks the answer in its own voice.
 /// Only safe topics are answered here. Freddy's memory, calendar, email, notes and documents are never read.
+/// House status can be asked for (it works in the car), but nothing in the houses can be changed from here.
 struct AskBOTIntent: AppIntent {
     static let title: LocalizedStringResource = "Ask Freddy"
-    static let description = IntentDescription("Ask Freddy a quick question without unlocking your iPhone. Private things (email, calendar, notes, documents) need you to unlock and open Freddy.")
+    static let description = IntentDescription("Ask Freddy a quick question without unlocking your iPhone, including the status of your houses. Private things (email, calendar, notes, documents) and house controls need you to unlock and open Freddy.")
     static let openAppWhenRun: Bool = false
     static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
 
@@ -26,17 +27,51 @@ enum QuickAsk {
 
     private static let privateTopics = #"\b(e-?mails?|inbox|messages?|texts?|calendar|schedule|meetings?|appointments?|agenda|documents?|files?|notes?|journal|lists?|photos?|pictures?|contacts?|passwords?|parked|parking|call|dial|what do you know about me|remember)\b"#
 
+    static let controlReply = "I can only report on the houses from here. To change something, unlock your phone and open Freddy."
+
+    // Which questions are about the houses. "Home Depot" and "the White House" shouldn't count, so a bare
+    // "home" or "house" isn't enough.
+    private static let housePlaces = #"\b(hawkins|hawking|view ?mount|few mount|lake ?house|cottage|at home|my home|both homes|my house|the house(?! of)|houses|both houses|house status|home status)\b"#
+    private static let houseTopics = #"\b(status|armed|disarmed|alarm|security|doors?|locks?|locked|unlocked|garages?|thermostat|heat|temperature|open|closed|okay|ok|alright|all good|check)\b"#
+    private static let houseAlone = #"^(quick )?status\b|\b(alarm (armed|disarmed|on|off|set)|(is|are) (the |my )?((front|back|van|spare|bmw) )?(doors?|garages?|garage doors?) (open|closed|locked|unlocked)|am i locked up)\b"#
+    private static let notTheHouse = #"\b(weather|forecast|outside|depot|white house)\b"#
+    private static let houseCommand = #"^((hey|please|can you|could you|will you) )*(lock|unlock|arm|disarm|open|close|shut|turn|switch|set|raise|lower|dim|reboot|run|activate)\b.*\b(alarm|doors?|locks?|garages?|gate|thermostat|heat|lights?|lamps?|plugs?|cameras?|house|home|hawkins|view ?mount|lake ?house|cottage|starlink)\b"#
+
+    private static func matches(_ text: String, _ pattern: String) -> Bool {
+        text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
     static func answer(_ raw: String) async -> String {
         let q = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return "I didn't catch a question." }
 
         let isReminder = ReminderParser.isReminderRequest(q)
-        if !isReminder, q.range(of: privateTopics, options: [.regularExpression, .caseInsensitive]) != nil {
+        if !isReminder, !matches(q, notTheHouse) {
+            if matches(q, houseCommand) { return controlReply }
+            if matches(q, houseAlone) || (matches(q, housePlaces) && matches(q, houseTopics)) {
+                return await houseStatus(q)
+            }
+        }
+        if !isReminder, matches(q, privateTopics) {
             return privateReply
         }
         let prefs = AppSettings().prefs
         if isReminder { return await remind(q, prefs) }
         return await ask(q, prefs)
+    }
+
+    /// Asks the home dashboard for its "quick status". What was said is never sent on, only one of these fixed
+    /// phrases, so a locked phone can't arm, unlock or open anything.
+    private static func houseStatus(_ q: String) async -> String {
+        let hawkins = matches(q, #"\b(hawkins|hawking|lake ?house|cottage)\b"#)
+        let viewmount = matches(q, #"\b(view ?mount|few mount|at home)\b"#)
+        let phrase = hawkins == viewmount ? "quick status" : hawkins ? "quick status at hawkins" : "quick status at viewmount"
+        do {
+            let reply = try await HomeSecurity().ask(phrase)
+            return reply.handled && !reply.say.isEmpty ? reply.say : "The home dashboard didn't give me a status."
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     private static func remind(_ q: String, _ prefs: Preferences) async -> String {
