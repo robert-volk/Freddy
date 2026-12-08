@@ -26,6 +26,7 @@ final class ConversationEngine: ObservableObject {
     let calendar: CalendarCenter
     let lists: ListStore
     let documents: DocumentStore
+    private let stocks: StockWatcher
     private let phoneActions: PhoneActions
     private let emailAssistant: EmailAssistant
     private let historyURL: URL
@@ -58,7 +59,8 @@ final class ConversationEngine: ObservableObject {
     static let claudeKeyAccount = "claude-api-key"
     static let braveKeyAccount = "brave-api-key"
 
-    init(settings: AppSettings, facts: FactStore, reminders: ReminderCenter, calendar: CalendarCenter, lists: ListStore, email: EmailStore, documents: DocumentStore) {
+    init(settings: AppSettings, facts: FactStore, reminders: ReminderCenter, calendar: CalendarCenter, lists: ListStore, email: EmailStore, documents: DocumentStore, stocks: StockWatcher) {
+        self.stocks = stocks
         self.settings = settings
         self.facts = facts
         self.reminders = reminders
@@ -291,6 +293,11 @@ final class ConversationEngine: ObservableObject {
         if ReminderParser.isSnooze(text) {
             turns.append(ChatTurn(role: .user, text: text))
             snooze(text)
+            return
+        }
+        // Before reminders, lists and the dashboard, which would otherwise take "my stock list" for one of theirs.
+        if pendingReminder == nil, let question = StockQuestion.parse(text) {
+            handleStocks(text, question)
             return
         }
         if pendingReminder != nil || ReminderParser.isReminderRequest(text) || ReminderParser.isListRequest(text) || ReminderParser.isCancelAll(text) {
@@ -546,6 +553,20 @@ final class ConversationEngine: ObservableObject {
                 home.pending = nil
                 self.speakLocal(error.localizedDescription, isPrivate: true)
             }
+        }
+    }
+
+    /// Your Stock alerts list. Marked private, so what you watch isn't part of the history sent to Claude.
+    private func handleStocks(_ text: String, _ question: StockQuestion) {
+        turns.append(ChatTurn(role: .user, text: text, isPrivate: true))
+        phase = .thinking
+        liveReply = ""
+        let id = UUID()
+        replyID = id
+        replyTask = Task { [weak self] in
+            guard let answer = await self?.stocks.spokenAnswer(question) else { return }
+            guard let self, self.replyID == id, !Task.isCancelled else { return }
+            self.speakLocal(answer, isPrivate: true)
         }
     }
 

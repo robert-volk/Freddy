@@ -31,7 +31,7 @@ struct BOTApp: App {
         _emailStore = StateObject(wrappedValue: em)
         _documents = StateObject(wrappedValue: dc)
         _stocks = StateObject(wrappedValue: st)
-        _engine = StateObject(wrappedValue: ConversationEngine(settings: s, facts: f, reminders: r, calendar: c, lists: l, email: em, documents: dc))
+        _engine = StateObject(wrappedValue: ConversationEngine(settings: s, facts: f, reminders: r, calendar: c, lists: l, email: em, documents: dc, stocks: st))
     }
 
     var body: some Scene {
