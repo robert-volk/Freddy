@@ -40,6 +40,7 @@ struct SettingsView: View {
                 HomeSecuritySection()
                 siriSection
                 calendarSection
+                briefingSection
                 emailSection
                 documentsSection
                 alertTestSection
@@ -329,6 +330,25 @@ struct SettingsView: View {
             }
         } header: { Text("Reminder sound") } footer: {
             Text("The test checks that Freddy can record its voice, plays it, then sends a test alert in 10 seconds. If notification sounds stay silent (silent switch, Focus), turn on the switch above: Freddy then stays alive in the background and speaks reminders and meeting alerts itself, which ignores the silent switch. It uses more battery while an alert is pending, and it stops working if you force-quit Freddy.")
+        }
+    }
+
+    private var briefingSection: some View {
+        Section {
+            Toggle("News from NPR", isOn: $settings.prefs.newsNPR)
+            Toggle("News from CNN", isOn: $settings.prefs.newsCNN)
+            Toggle("CBC Canada", isOn: $settings.prefs.newsCBCCanada)
+            Toggle("CBC World", isOn: $settings.prefs.newsCBCWorld)
+            Toggle("CBC Business", isOn: $settings.prefs.newsCBCBusiness)
+            Toggle("CBC Technology", isOn: $settings.prefs.newsCBCTech)
+            Button {
+                engine.requestBriefing()
+                dismiss()
+            } label: {
+                Label("Hear it now", systemImage: "sun.max.fill")
+            }
+        } header: { Text("Daily briefing") } footer: {
+            Text("Only when you ask: say good morning or brief me, or use the menu. Freddy reads the weather, your meetings, your reminders, and the top headlines from the news sources you pick. It never starts by itself.")
         }
     }
 

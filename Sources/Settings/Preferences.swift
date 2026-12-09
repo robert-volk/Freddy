@@ -186,6 +186,12 @@ struct Preferences: Codable, Equatable {
     var calendarAlerts: Bool = false
     var leaveAlerts: Bool = false
     var speakInBackground: Bool = false
+    var newsNPR: Bool = true
+    var newsCNN: Bool = true
+    var newsCBCCanada: Bool = true
+    var newsCBCWorld: Bool = true
+    var newsCBCBusiness: Bool = true
+    var newsCBCTech: Bool = true
     var calendarLead: Int = 10
     var calendarToClaude: Bool = false
 

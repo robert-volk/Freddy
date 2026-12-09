@@ -40,6 +40,7 @@ or **Samantha (Enhanced)**. Freddy picks the best one automatically, or choose i
 Say "remind me to call Mom at 5", "remind me tomorrow at 9 to take my pills", or "set a timer for 10 minutes". Freddy shows a banner notification and speaks the reminder: live if the app is open, otherwise the notification plays a recording of Freddy's own voice (rendered on-device when the reminder is set). The bell icon lists and deletes them; you can also say "what are my reminders" or "clear my reminders". Tap the + in that list to add your own announcement with a form: the message, the time, and once / every day / weekdays / every week / every month. Works with every brain, even Basic mode.
 
 ## More things Freddy does
+- **Daily briefing (on request only)**: say "good morning" or "brief me", or use ⋯ > Daily briefing. Freddy reads the weather, your meetings, today's reminders and the top headlines. It never starts by itself: no alarm, no scheduled banner.
 - **Leave-now alerts**: for meetings with an address, Freddy estimates the drive (Apple Maps) and alerts you when it's time to go.
 - **Share prices**: ask "what is Apple stock at" or "price of Tesla stock" and Freddy reads the current price and the change from the previous close (free Yahoo Finance quotes, may be delayed). There are no stock alerts or watch list.
 - **Repeating reminders and snooze**: "remind me every weekday at 8 to take my pills", "snooze for 10 minutes".

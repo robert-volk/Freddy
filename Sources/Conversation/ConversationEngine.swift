@@ -477,6 +477,11 @@ final class ConversationEngine: ObservableObject {
                 : "Okay, I'll go back to US units: miles, pounds and degrees Fahrenheit.")
             return true
         }
+        if BriefingService.isBriefingRequest(text) {
+            turns.append(ChatTurn(role: .user, text: text))
+            runBriefing()
+            return true
+        }
         if let intent = ListIntent.parse(text) {
             turns.append(ChatTurn(role: .user, text: text))
             handleList(intent)
@@ -558,6 +563,39 @@ final class ConversationEngine: ObservableObject {
             let answer = await StockLookup.answer(company)
             guard let self, self.replyID == id, !Task.isCancelled else { return }
             self.speakLocal(answer, isPrivate: false)
+        }
+    }
+
+    // MARK: Briefing (on request only: from the menu, or say "good morning" / "brief me")
+
+    func requestBriefing() {
+        active = false
+        cancelReply()
+        speaker.stop()
+        listener.cancel()
+        Listener.configureAudioSession()
+        runBriefing()
+    }
+
+    private func runBriefing() {
+        phase = .thinking
+        let name = facts.userName
+        let metric = prefs.metric
+        let sources: [NewsSource] = NewsSource.allCases.filter { prefs.isEnabled($0) }
+        Task { [weak self] in
+            guard let self else { return }
+            async let news = BriefingService.headlines(from: sources, count: sources.count > 4 ? 1 : (sources.count > 1 ? 2 : 3))
+            var parts = [BriefingService.greeting(name: name)]
+            if case .ok(let spoken, _) = await self.weather.report(for: "weather today", metric: metric) { parts.append(spoken) }
+            if self.calendar.authorized { parts.append(self.calendar.spokenAgenda(for: "today")) }
+            let today = self.reminders.items.filter { Calendar.current.isDateInToday($0.fire) }
+            if !today.isEmpty {
+                parts.append("Reminders today: " + ListStore.joined(today.map { ReminderParser.secondPerson($0.task) }) + ".")
+            }
+            for group in await news {
+                parts.append("From \(group.source): " + group.titles.joined(separator: ". ") + ".")
+            }
+            self.speakLocal(parts.joined(separator: " "))
         }
     }
 

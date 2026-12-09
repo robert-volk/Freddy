@@ -155,6 +155,7 @@ struct ContentView: View {
                 Button { showTranscript = true } label: { Label("Conversation", systemImage: "text.bubble") }
                 Button { showLists = true } label: { Label("Lists & notes", systemImage: "checklist") }
                 Button { showDocuments = true } label: { Label("Documents", systemImage: "doc.text.magnifyingglass") }
+                Button { engine.requestBriefing() } label: { Label("Daily briefing", systemImage: "sun.max.fill") }
                 Button { engine.requestCamera("Describe what you see, and tell me anything useful about it.") } label: {
                     Label("Look with camera", systemImage: "camera.fill")
                 }
