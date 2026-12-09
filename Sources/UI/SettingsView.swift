@@ -40,7 +40,6 @@ struct SettingsView: View {
                 HomeSecuritySection()
                 siriSection
                 calendarSection
-                briefingSection
                 emailSection
                 documentsSection
                 alertTestSection
@@ -69,11 +68,8 @@ struct SettingsView: View {
                     await calendar.sync(with: settings.prefs)
                 }
             }
-            .onChange(of: settings.prefs.briefingEnabled) { _, _ in applyBriefing() }
-            .onChange(of: settings.prefs.briefingMinutes) { _, _ in applyBriefing() }
             .onChange(of: settings.prefs.speakInBackground) { _, on in
                 reminders.backgroundSpeech = on
-                applyBriefing()
                 Task { await calendar.sync(with: settings.prefs) }
             }
         }
@@ -333,45 +329,6 @@ struct SettingsView: View {
             }
         } header: { Text("Reminder sound") } footer: {
             Text("The test checks that Freddy can record its voice, plays it, then sends a test alert in 10 seconds. If notification sounds stay silent (silent switch, Focus), turn on the switch above: Freddy then stays alive in the background and speaks reminders and meeting alerts itself, which ignores the silent switch. It uses more battery while an alert is pending, and it stops working if you force-quit Freddy.")
-        }
-    }
-
-    private var briefingTime: Binding<Date> {
-        Binding(
-            get: {
-                Calendar.current.date(bySettingHour: settings.prefs.briefingMinutes / 60,
-                                      minute: settings.prefs.briefingMinutes % 60, second: 0, of: Date()) ?? Date()
-            },
-            set: { date in
-                let c = Calendar.current.dateComponents([.hour, .minute], from: date)
-                settings.prefs.briefingMinutes = (c.hour ?? 7) * 60 + (c.minute ?? 0)
-            })
-    }
-
-    private func applyBriefing() {
-        reminders.scheduleBriefing(enabled: settings.prefs.briefingEnabled, minutes: settings.prefs.briefingMinutes)
-    }
-
-    private var briefingSection: some View {
-        Section {
-            Toggle("Daily briefing", isOn: $settings.prefs.briefingEnabled)
-            if settings.prefs.briefingEnabled {
-                DatePicker("Time", selection: briefingTime, displayedComponents: .hourAndMinute)
-            }
-            Toggle("News from NPR", isOn: $settings.prefs.newsNPR)
-            Toggle("News from CNN", isOn: $settings.prefs.newsCNN)
-            Toggle("CBC Canada", isOn: $settings.prefs.newsCBCCanada)
-            Toggle("CBC World", isOn: $settings.prefs.newsCBCWorld)
-            Toggle("CBC Business", isOn: $settings.prefs.newsCBCBusiness)
-            Toggle("CBC Technology", isOn: $settings.prefs.newsCBCTech)
-            Button {
-                engine.requestBriefing()
-                dismiss()
-            } label: {
-                Label("Hear it now", systemImage: "sun.max.fill")
-            }
-        } header: { Text("Daily briefing") } footer: {
-            Text("At your chosen time, Freddy shows a banner. Tap it (or say good morning any time) and Freddy reads the weather, your meetings, your reminders, and the top headlines from the news sources you pick. Turn on Speak alerts even in silent mode, and Freddy starts talking by itself at that time.")
         }
     }
 

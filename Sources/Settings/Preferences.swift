@@ -185,14 +185,6 @@ struct Preferences: Codable, Equatable {
     var homeCurrency: String = "CAD"
     var calendarAlerts: Bool = false
     var leaveAlerts: Bool = false
-    var briefingEnabled: Bool = false
-    var briefingMinutes: Int = 450
-    var newsNPR: Bool = true
-    var newsCNN: Bool = true
-    var newsCBCCanada: Bool = true
-    var newsCBCWorld: Bool = true
-    var newsCBCBusiness: Bool = true
-    var newsCBCTech: Bool = true
     var speakInBackground: Bool = false
     var calendarLead: Int = 10
     var calendarToClaude: Bool = false

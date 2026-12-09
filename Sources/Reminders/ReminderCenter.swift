@@ -33,13 +33,9 @@ final class ReminderCenter: NSObject, ObservableObject, UNUserNotificationCenter
     @Published private(set) var items: [Reminder] = []
     /// Called with the spoken line when a reminder fires while the app is in the foreground.
     var onForegroundFire: ((String) -> Void)?
-    /// Called when the daily briefing alarm goes off (or its banner is tapped).
-    var onBriefing: (() -> Void)?
     var onMeetingNotes: ((MeetingSignal) -> Void)?
     /// The task of the reminder that most recently went off, so "snooze" knows what to repeat.
     private(set) var lastFiredTask: String?
-    private var briefingMinutes: Int?
-    private var lastBriefingTrigger = Date.distantPast
 
     private let fileURL: URL
     private var writers: [String: SoundWriter] = [:]
@@ -52,7 +48,7 @@ final class ReminderCenter: NSObject, ObservableObject, UNUserNotificationCenter
     private var announced = Set<String>()
     private let keepAlive = SilentKeepAlive()
     var backgroundSpeech = false { didSet { if oldValue != backgroundSpeech { refreshAlerts() } } }
-    /// Keeps Freddy running in the background (silent audio) even with no alert due, for things that poll, like stock alerts.
+    /// Keeps Freddy running in the background (silent audio) even with no alert due.
     var keepAliveWanted = false { didSet { if oldValue != keepAliveWanted { refreshAlerts() } } }
 
     override init() {
@@ -114,48 +110,7 @@ final class ReminderCenter: NSObject, ObservableObject, UNUserNotificationCenter
             refreshAlerts()
             return
         }
-        if key == "briefing-daily" {
-            alerts[key] = nil
-            timers[key] = nil
-            triggerBriefing()
-            registerNextBriefing()
-            return
-        }
         fired(id: key, spoken: line, speak: true, key: key)
-    }
-
-    // MARK: Daily briefing alarm
-
-    func scheduleBriefing(enabled: Bool, minutes: Int) {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["briefing-daily"])
-        alerts["briefing-daily"] = nil
-        briefingMinutes = enabled ? minutes : nil
-        guard enabled else { refreshAlerts(); return }
-        Task {
-            guard await ensureAuthorized() else { return }
-            let content = UNMutableNotificationContent()
-            content.title = "Good morning"
-            content.body = "Tap for your daily briefing."
-            content.sound = backgroundSpeech ? nil : .default
-            content.userInfo = ["briefing": true]
-            var dc = DateComponents()
-            dc.hour = minutes / 60
-            dc.minute = minutes % 60
-            let trigger = UNCalendarNotificationTrigger(dateMatching: dc, repeats: true)
-            try? await UNUserNotificationCenter.current().add(
-                UNNotificationRequest(identifier: "briefing-daily", content: content, trigger: trigger))
-            registerNextBriefing()
-        }
-    }
-
-    private func registerNextBriefing() {
-        guard let m = briefingMinutes else { return }
-        var dc = DateComponents()
-        dc.hour = m / 60
-        dc.minute = m % 60
-        if let next = Calendar.current.nextDate(after: Date().addingTimeInterval(61), matching: dc, matchingPolicy: .nextTime) {
-            registerAlert(key: "briefing-daily", fire: next, line: "")
-        }
     }
 
     /// A notification that says "start notes". Ignored once the meeting is over, or if it already started.
@@ -180,16 +135,10 @@ final class ReminderCenter: NSObject, ObservableObject, UNUserNotificationCenter
         }
     }
 
-    /// Shows a banner and speaks `line` right now (used by stock alerts).
-    func announceNow(key: String, line: String, title: String, body: String) {
-        postNow(title: title, body: body)
-        deliver(key: key, line: line)
-    }
-
-    private func triggerBriefing() {
-        guard Date().timeIntervalSince(lastBriefingTrigger) > 120 else { return }
-        lastBriefingTrigger = Date()
-        onBriefing?()
+    /// The daily briefing was removed. Clears the repeating alarm older versions left scheduled.
+    func cancelOldBriefingAlarm() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["briefing-daily"])
+        alerts["briefing-daily"] = nil
     }
 
     private func deliver(key: String, line: String) {
@@ -278,7 +227,7 @@ final class ReminderCenter: NSObject, ObservableObject, UNUserNotificationCenter
         items.forEach { deleteSound($0.id) }
         items.removeAll()
         save()
-        alerts = alerts.filter { UUID(uuidString: $0.key) == nil }   // keep calendar + briefing alerts
+        alerts = alerts.filter { UUID(uuidString: $0.key) == nil }   // keep calendar alerts
         refreshAlerts()
     }
 
@@ -437,9 +386,8 @@ final class ReminderCenter: NSObject, ObservableObject, UNUserNotificationCenter
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         let info = notification.request.content.userInfo
-        if info["briefing"] != nil {
-            Task { @MainActor in self.triggerBriefing() }
-            completionHandler([.banner, .list])
+        if info["briefing"] != nil {   // a leftover briefing banner: nothing to do
+            completionHandler([])
             return
         }
         if let title = info["notesStart"] as? String {
@@ -460,7 +408,6 @@ final class ReminderCenter: NSObject, ObservableObject, UNUserNotificationCenter
                                             withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
         if info["briefing"] != nil {
-            Task { @MainActor in self.triggerBriefing() }
             completionHandler()
             return
         }

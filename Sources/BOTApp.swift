@@ -10,19 +10,17 @@ struct BOTApp: App {
     @StateObject private var lists: ListStore
     @StateObject private var emailStore: EmailStore
     @StateObject private var documents: DocumentStore
-    @StateObject private var stocks: StockWatcher
 
     init() {
         let s = AppSettings()
         let f = FactStore()
         let r = ReminderCenter.shared
         r.backgroundSpeech = s.prefs.speakInBackground
-        r.scheduleBriefing(enabled: s.prefs.briefingEnabled, minutes: s.prefs.briefingMinutes)
+        r.cancelOldBriefingAlarm()   // the daily briefing was removed; clear any alarm it left scheduled
         let c = CalendarCenter(reminders: r)
         let l = ListStore()
         let em = EmailStore()
         let dc = DocumentStore()
-        let st = StockWatcher(reminders: r)
         _settings = StateObject(wrappedValue: s)
         _facts = StateObject(wrappedValue: f)
         _reminders = StateObject(wrappedValue: r)
@@ -30,8 +28,7 @@ struct BOTApp: App {
         _lists = StateObject(wrappedValue: l)
         _emailStore = StateObject(wrappedValue: em)
         _documents = StateObject(wrappedValue: dc)
-        _stocks = StateObject(wrappedValue: st)
-        _engine = StateObject(wrappedValue: ConversationEngine(settings: s, facts: f, reminders: r, calendar: c, lists: l, email: em, documents: dc, stocks: st))
+        _engine = StateObject(wrappedValue: ConversationEngine(settings: s, facts: f, reminders: r, calendar: c, lists: l, email: em, documents: dc))
     }
 
     var body: some Scene {
@@ -45,7 +42,6 @@ struct BOTApp: App {
                 .environmentObject(lists)
                 .environmentObject(emailStore)
                 .environmentObject(documents)
-                .environmentObject(stocks)
                 .preferredColorScheme(settings.prefs.appearance.scheme)
         }
         .backgroundTask(.appRefresh(BackgroundRefresh.identifier)) {

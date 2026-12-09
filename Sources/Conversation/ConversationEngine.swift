@@ -26,7 +26,6 @@ final class ConversationEngine: ObservableObject {
     let calendar: CalendarCenter
     let lists: ListStore
     let documents: DocumentStore
-    private let stocks: StockWatcher
     private let phoneActions: PhoneActions
     private let emailAssistant: EmailAssistant
     private let historyURL: URL
@@ -59,8 +58,7 @@ final class ConversationEngine: ObservableObject {
     static let claudeKeyAccount = "claude-api-key"
     static let braveKeyAccount = "brave-api-key"
 
-    init(settings: AppSettings, facts: FactStore, reminders: ReminderCenter, calendar: CalendarCenter, lists: ListStore, email: EmailStore, documents: DocumentStore, stocks: StockWatcher) {
-        self.stocks = stocks
+    init(settings: AppSettings, facts: FactStore, reminders: ReminderCenter, calendar: CalendarCenter, lists: ListStore, email: EmailStore, documents: DocumentStore) {
         self.settings = settings
         self.facts = facts
         self.reminders = reminders
@@ -78,7 +76,6 @@ final class ConversationEngine: ObservableObject {
         listener.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         speaker.onIdle = { [weak self] in self?.speechDidFinish() }
         reminders.onForegroundFire = { [weak self] line in self?.announce(line) }
-        reminders.onBriefing = { [weak self] in self?.startBriefing() }
         reminders.onMeetingNotes = { [weak self] signal in self?.handleMeetingSignal(signal) }
         calendar.factsProvider = { [weak facts] name in
             facts?.facts.filter { $0.text.localizedCaseInsensitiveContains(name) }.map { $0.text } ?? []
@@ -295,11 +292,6 @@ final class ConversationEngine: ObservableObject {
             snooze(text)
             return
         }
-        // Before reminders, lists and the dashboard, which would otherwise take "my stock list" for one of theirs.
-        if pendingReminder == nil, let question = StockQuestion.parse(text) {
-            handleStocks(text, question)
-            return
-        }
         // One company's share price ("what is Apple stock at"): answered on the phone from Yahoo Finance.
         if pendingReminder == nil, let company = StockLookup.parse(text) {
             handleStockLookup(text, company)
@@ -485,11 +477,6 @@ final class ConversationEngine: ObservableObject {
                 : "Okay, I'll go back to US units: miles, pounds and degrees Fahrenheit.")
             return true
         }
-        if BriefingService.isBriefingRequest(text) {
-            turns.append(ChatTurn(role: .user, text: text))
-            runBriefing()
-            return true
-        }
         if let intent = ListIntent.parse(text) {
             turns.append(ChatTurn(role: .user, text: text))
             handleList(intent)
@@ -561,20 +548,6 @@ final class ConversationEngine: ObservableObject {
         }
     }
 
-    /// Your Stock alerts list. Marked private, so what you watch isn't part of the history sent to Claude.
-    private func handleStocks(_ text: String, _ question: StockQuestion) {
-        turns.append(ChatTurn(role: .user, text: text, isPrivate: true))
-        phase = .thinking
-        liveReply = ""
-        let id = UUID()
-        replyID = id
-        replyTask = Task { [weak self] in
-            guard let answer = await self?.stocks.spokenAnswer(question) else { return }
-            guard let self, self.replyID == id, !Task.isCancelled else { return }
-            self.speakLocal(answer, isPrivate: true)
-        }
-    }
-
     private func handleStockLookup(_ text: String, _ company: String) {
         turns.append(ChatTurn(role: .user, text: text))
         phase = .thinking
@@ -585,42 +558,6 @@ final class ConversationEngine: ObservableObject {
             let answer = await StockLookup.answer(company)
             guard let self, self.replyID == id, !Task.isCancelled else { return }
             self.speakLocal(answer, isPrivate: false)
-        }
-    }
-
-    // MARK: Daily briefing
-
-    /// Used by the menu and the alarm: stop whatever is happening, then brief.
-    func requestBriefing() { startBriefing() }
-
-    private func startBriefing() {
-        active = false
-        cancelReply()
-        speaker.stop()
-        listener.cancel()
-        Listener.configureAudioSession()
-        runBriefing()
-    }
-
-    private func runBriefing() {
-        phase = .thinking
-        let name = facts.userName
-        let metric = prefs.metric
-        let sources: [NewsSource] = NewsSource.allCases.filter { prefs.isEnabled($0) }
-        Task { [weak self] in
-            guard let self else { return }
-            async let news = BriefingService.headlines(from: sources, count: sources.count > 4 ? 1 : (sources.count > 1 ? 2 : 3))
-            var parts = [BriefingService.greeting(name: name)]
-            if case .ok(let spoken, _) = await self.weather.report(for: "weather today", metric: metric) { parts.append(spoken) }
-            if self.calendar.authorized { parts.append(self.calendar.spokenAgenda(for: "today")) }
-            let today = self.reminders.items.filter { Calendar.current.isDateInToday($0.fire) }
-            if !today.isEmpty {
-                parts.append("Reminders today: " + ListStore.joined(today.map { ReminderParser.secondPerson($0.task) }) + ".")
-            }
-            for group in await news {
-                parts.append("From \(group.source): " + group.titles.joined(separator: ". ") + ".")
-            }
-            self.speakLocal(parts.joined(separator: " "))
         }
     }
 
