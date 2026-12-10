@@ -35,6 +35,9 @@ final class HomeSecurity: ObservableObject {
     @Published private(set) var hasKey: Bool
     /// Follow-up token: the dashboard asked a yes/no or "which home?" question.
     var pending: String?
+    /// Set while the dashboard is asking which calendar event to delete (its questions last 90 seconds).
+    private var calendarQuestionUntil = Date.distantPast
+    var awaitingCalendarAnswer: Bool { pending != nil && Date() < calendarQuestionUntil }
     /// Device and place words from the dashboard, so "turn on the fireplace" reaches it.
     private var names: Set<String>
 
@@ -83,6 +86,14 @@ final class HomeSecurity: ObservableObject {
         return words.contains { names.contains($0) }
     }
 
+    /// "Delete my dentist appointment": the dashboard finds it on the iCloud calendar and asks before deleting.
+    static func isCalendarDelete(_ text: String) -> Bool {
+        let l = text.lowercased()
+        func has(_ p: String) -> Bool { l.range(of: p, options: .regularExpression) != nil }
+        if has(#"\b(reminders?|timers?|alarms?|lists?)\b"#) { return false }
+        return has(#"^(?:please |can you |could you |i need to |i want to |i'?d like to )?(?:(?:delete|remove|cancel|erase|get rid of)\b.*\b(appointments?|appt|events?|meetings?|calendar)\b|take\b.*\boff (?:of )?(?:my |the )?calendar\b)"#)
+    }
+
     private func request(_ path: String) throws -> URLRequest {
         guard isConfigured, let url = URL(string: address + "/" + path), let key = Keychain.get(Self.keyAccount) else {
             throw HomeSecurityError.notSetUp
@@ -115,9 +126,11 @@ final class HomeSecurity: ObservableObject {
         var body: [String: Any] = ["text": text]
         if let p = pending { body["pending"] = p }
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let aboutCalendar = awaitingCalendarAnswer || Self.isCalendarDelete(text)
         pending = nil
         let reply = try JSONDecoder().decode(HomeReply.self, from: try await send(req))
         pending = reply.pending
+        calendarQuestionUntil = aboutCalendar && reply.pending != nil ? Date().addingTimeInterval(90) : .distantPast
         return reply
     }
 

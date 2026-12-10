@@ -287,6 +287,11 @@ final class ConversationEngine: ObservableObject {
             handleEmail(text)
             return
         }
+        // Deleting a calendar event, and the answers to its questions ("yes", "the second one"), go to the dashboard.
+        if home.isConfigured, home.awaitingCalendarAnswer || HomeSecurity.isCalendarDelete(text) {
+            handleHome(text)
+            return
+        }
         if ReminderParser.isSnooze(text) {
             turns.append(ChatTurn(role: .user, text: text))
             snooze(text)
