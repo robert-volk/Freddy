@@ -7,7 +7,6 @@ struct SettingsView: View {
     @EnvironmentObject var facts: FactStore
     @EnvironmentObject var calendar: CalendarCenter
     @EnvironmentObject var reminders: ReminderCenter
-    @EnvironmentObject var emailStore: EmailStore
     @EnvironmentObject var documents: DocumentStore
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
@@ -41,7 +40,6 @@ struct SettingsView: View {
                 siriSection
                 calendarSection
                 briefingSection
-                emailSection
                 documentsSection
                 alertTestSection
                 memorySection
@@ -335,12 +333,6 @@ struct SettingsView: View {
 
     private var briefingSection: some View {
         Section {
-            Toggle("News from NPR", isOn: $settings.prefs.newsNPR)
-            Toggle("News from CNN", isOn: $settings.prefs.newsCNN)
-            Toggle("CBC Canada", isOn: $settings.prefs.newsCBCCanada)
-            Toggle("CBC World", isOn: $settings.prefs.newsCBCWorld)
-            Toggle("CBC Business", isOn: $settings.prefs.newsCBCBusiness)
-            Toggle("CBC Technology", isOn: $settings.prefs.newsCBCTech)
             Button {
                 engine.requestBriefing()
                 dismiss()
@@ -348,19 +340,7 @@ struct SettingsView: View {
                 Label("Hear it now", systemImage: "sun.max.fill")
             }
         } header: { Text("Daily briefing") } footer: {
-            Text("Only when you ask: say good morning or brief me, or use the menu. Freddy reads the weather, your meetings, your reminders, and the top headlines from the news sources you pick. It never starts by itself.")
-        }
-    }
-
-    private var emailSection: some View {
-        Section {
-            NavigationLink {
-                EmailAccountsView()
-            } label: {
-                LabeledContent("Email accounts", value: emailStore.accounts.isEmpty ? "None" : "\(emailStore.accounts.count)")
-            }
-        } header: { Text("Email") } footer: {
-            Text("Let Freddy read and send email from your iCloud, Yahoo, Gmail or work (IMAP) accounts by voice. Email stays on your phone and never goes to Claude.")
+            Text("Only when you ask: say good morning or brief me, or use the menu. Freddy reads the weather, your meetings, and your reminders. It never starts by itself.")
         }
     }
 

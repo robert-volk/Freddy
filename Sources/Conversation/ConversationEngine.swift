@@ -27,7 +27,6 @@ final class ConversationEngine: ObservableObject {
     let lists: ListStore
     let documents: DocumentStore
     private let phoneActions: PhoneActions
-    private let emailAssistant: EmailAssistant
     private let historyURL: URL
     @Published var cameraQuestion: String?
     @Published var cameraReadsText = false
@@ -58,7 +57,7 @@ final class ConversationEngine: ObservableObject {
     static let claudeKeyAccount = "claude-api-key"
     static let braveKeyAccount = "brave-api-key"
 
-    init(settings: AppSettings, facts: FactStore, reminders: ReminderCenter, calendar: CalendarCenter, lists: ListStore, email: EmailStore, documents: DocumentStore) {
+    init(settings: AppSettings, facts: FactStore, reminders: ReminderCenter, calendar: CalendarCenter, lists: ListStore, documents: DocumentStore) {
         self.settings = settings
         self.facts = facts
         self.reminders = reminders
@@ -67,7 +66,6 @@ final class ConversationEngine: ObservableObject {
         self.documents = documents
         let phone = PhoneActions()
         self.phoneActions = phone
-        self.emailAssistant = EmailAssistant(service: EmailService(store: email), phone: phone)
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("BOT", isDirectory: true)
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
@@ -281,10 +279,6 @@ final class ConversationEngine: ObservableObject {
             turns.append(ChatTurn(role: .user, text: text))
             active = false                 // so the conversation ends after this line
             speakLocal("Okay, talk to you later!")
-            return
-        }
-        if emailAssistant.wantsToHandle(text) {
-            handleEmail(text)
             return
         }
         // Deleting a calendar event, and the answers to its questions ("yes", "the second one"), go to the dashboard.
@@ -586,19 +580,14 @@ final class ConversationEngine: ObservableObject {
         phase = .thinking
         let name = facts.userName
         let metric = prefs.metric
-        let sources: [NewsSource] = NewsSource.allCases.filter { prefs.isEnabled($0) }
         Task { [weak self] in
             guard let self else { return }
-            async let news = BriefingService.headlines(from: sources, count: sources.count > 4 ? 1 : (sources.count > 1 ? 2 : 3))
             var parts = [BriefingService.greeting(name: name)]
             if case .ok(let spoken, _) = await self.weather.report(for: "weather today", metric: metric) { parts.append(spoken) }
             if self.calendar.authorized { parts.append(self.calendar.spokenAgenda(for: "today")) }
             let today = self.reminders.items.filter { Calendar.current.isDateInToday($0.fire) }
             if !today.isEmpty {
                 parts.append("Reminders today: " + ListStore.joined(today.map { ReminderParser.secondPerson($0.task) }) + ".")
-            }
-            for group in await news {
-                parts.append("From \(group.source): " + group.titles.joined(separator: ". ") + ".")
             }
             self.speakLocal(parts.joined(separator: " "))
         }
@@ -998,23 +987,6 @@ final class ConversationEngine: ObservableObject {
         let place = top.location.isEmpty ? "" : ", " + top.location
         let extractive = "From \(top.docName)\(place): " + String(top.text.prefix(450))
         return .context(prompt: prompt, extractive: extractive)
-    }
-
-    // MARK: Email
-
-    private func handleEmail(_ text: String) {
-        turns.append(ChatTurn(role: .user, text: text, isPrivate: true))
-        phase = .thinking
-        let name = facts.userName
-        let onDevice = BrainFactory.onDeviceBrain()
-        Task { [weak self] in
-            guard let self else { return }
-            let reply = await self.emailAssistant.respond(to: text, userName: name, onDevice: onDevice)
-            if let url = self.emailAssistant.takeMailURL() {
-                self.afterSpeech = { UIApplication.shared.open(url) }
-            }
-            self.speakLocal(reply, isPrivate: true)
-        }
     }
 
     // MARK: Meeting notes, journal, parking
