@@ -7,6 +7,8 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     @Published private(set) var isSpeaking = false
     /// Characters of the current reply spoken so far (updated word by word). Drives the scrolling captions.
     @Published private(set) var spokenChars: Int = 0
+    /// Mouth shapes for the talking face, fed word by word as they are spoken.
+    let lipSync = LipSync()
     /// Fires once everything queued has been spoken AND `finishInput()` was called.
     var onIdle: (() -> Void)?
 
@@ -118,6 +120,7 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         queuedLengths = []
         finishedChars = 0
         synth.stopSpeaking(at: .immediate)
+        lipSync.stop()
         isSpeaking = false
     }
 
@@ -144,7 +147,16 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString characterRange: NSRange,
                                        utterance: AVSpeechUtterance) {
         let spoken = characterRange.location + characterRange.length
-        Task { @MainActor in self.updateSpoken(currentChars: spoken) }
+        let text = utterance.speechString as NSString
+        let word = characterRange.location + characterRange.length <= text.length ? text.substring(with: characterRange) : ""
+        let at = Date().timeIntervalSinceReferenceDate
+        let rate = Double(utterance.rate)
+        Task { @MainActor in
+            self.updateSpoken(currentChars: spoken)
+            // AVSpeech rate 0.5 is normal speed (about 15 letters a second)
+            self.lipSync.secondsPerLetter = 0.066 * 0.5 / max(0.15, rate)
+            self.lipSync.word(word, at: at)
+        }
     }
 
     private func updateSpoken(currentChars: Int) {

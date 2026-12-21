@@ -203,15 +203,15 @@ struct ContentView: View {
     }
 
     private var robot: some View {
-        RobotView(style: prefs.robotStyle, eyes: prefs.eyes, mouth: prefs.mouth,
-                  accent: theme.accent, isDark: theme.isDark,
-                  phase: engine.phase, level: engine.micLevel,
-                  animation: prefs.animationLevel, size: 270 * prefs.robotScale)
+        FaceView(lipSync: engine.speaker.lipSync,
+                 accent: theme.accent, isDark: theme.isDark,
+                 phase: engine.phase, level: engine.micLevel,
+                 animation: prefs.animationLevel, size: 290 * prefs.robotScale)
             .frame(height: 290 * prefs.robotScale)
             .contentShape(Rectangle())
             .onTapGesture { engine.primaryTap() }
             .accessibilityElement()
-            .accessibilityLabel("\(prefs.botName) robot")
+            .accessibilityLabel(prefs.botName)
             .accessibilityHint("Double tap to talk")
             .accessibilityAddTraits(.isButton)
     }

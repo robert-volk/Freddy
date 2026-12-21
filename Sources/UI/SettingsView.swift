@@ -82,10 +82,9 @@ struct SettingsView: View {
             ZStack {
                 BackgroundView(theme: theme, style: settings.prefs.background)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                RobotView(style: settings.prefs.robotStyle, eyes: settings.prefs.eyes, mouth: settings.prefs.mouth,
-                          accent: theme.accent, isDark: theme.isDark, phase: previewPhase,
-                          level: previewPhase == .listening ? 0.5 : 0,
-                          animation: settings.prefs.animationLevel, size: 190)
+                FaceView(accent: theme.accent, isDark: theme.isDark, phase: previewPhase,
+                         level: previewPhase == .listening ? 0.5 : 0,
+                         animation: settings.prefs.animationLevel, size: 200, demo: true)
                     .padding(.vertical, 10)
             }
             .frame(height: 220)
@@ -146,19 +145,7 @@ struct SettingsView: View {
     }
 
     private var robotSection: some View {
-        Section("Robot") {
-            Picker("Style", selection: $settings.prefs.robotStyle) {
-                ForEach(RobotStyle.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            Picker("Eyes", selection: $settings.prefs.eyes) {
-                ForEach(EyeStyle.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            Picker("Mouth", selection: $settings.prefs.mouth) {
-                ForEach(MouthStyle.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
+        Section("Face") {
             sliderRow("Size", value: $settings.prefs.robotScale, range: 0.7...1.2, format: "%.2f×")
             sliderRow("Animation", value: $settings.prefs.animationLevel, range: 0...1, format: "%.0f%%", scale: 100)
             Toggle("Haptics", isOn: $settings.prefs.haptics)
