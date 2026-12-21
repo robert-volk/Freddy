@@ -21,6 +21,7 @@ private struct HomeSecurityForm: View {
     @Binding var testing: Bool
     @EnvironmentObject var calendar: CalendarCenter
     @AppStorage(HomeSecurity.calendarSentKey) var calendarSentAt = 0.0
+    @AppStorage(HomeSecurity.memorySyncedKey) var memorySyncedAt = 0.0
     @State var sending = false
     @State var sendFailed = false
 
@@ -48,6 +49,8 @@ private struct HomeSecurityForm: View {
                     Label(sending ? "Sending..." : "Send calendar now", systemImage: "calendar.badge.clock")
                 }
                 .disabled(sending)
+                LabeledContent("Memory shared with Alexa", value: memorySyncedAt > 0
+                    ? Date(timeIntervalSince1970: memorySyncedAt).formatted(date: .abbreviated, time: .shortened) : "Not yet")
                 if sendFailed {
                     Text("Couldn't send it. Check that Tailscale is on and Freddy is allowed to see your calendars.")
                         .font(.footnote).foregroundStyle(.secondary)

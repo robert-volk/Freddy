@@ -151,6 +151,34 @@ final class HomeSecurity: ObservableObject {
         return false
     }
 
+    /// When the memory was last shared with the dashboard (seconds since 1970), shown in Settings.
+    static let memorySyncedKey = "homeMemorySyncedAt"
+
+    private struct MemoryReply: Decodable {
+        let facts: [SharedFact]
+        let removed: [RemovedFact]
+    }
+
+    /// Freddy on Alexa and this phone share one memory, kept on the dashboard: sends this phone's facts and what
+    /// was forgotten here, then takes the merged list back. Quiet on failure: it is tried again at the next change or app open.
+    func syncMemory(_ store: FactStore) async -> Bool {
+        guard var req = try? request("api/bot/memory") else { return false }
+        req.httpMethod = "POST"
+        req.timeoutInterval = 10
+        let sent = store.pendingRemovals
+        let body: [String: Any] = [
+            "facts": store.facts.map { f -> [String: Any] in ["text": f.text, "created": f.created.timeIntervalSince1970] },
+            "removed": sent.map { r -> [String: Any] in ["text": r.text, "at": r.at] },
+        ]
+        guard let json = try? JSONSerialization.data(withJSONObject: body) else { return false }
+        req.httpBody = json
+        guard let data = try? await send(req),
+              let reply = try? JSONDecoder().decode(MemoryReply.self, from: data) else { return false }
+        store.applyShared(reply.facts, removed: reply.removed, sentRemovals: sent.count)
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.memorySyncedKey)
+        return true
+    }
+
     /// For Settings: checks the address and key, and learns the device names.
     func test() async -> String {
         do {

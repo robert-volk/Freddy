@@ -108,11 +108,11 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, new in
             if new != .active { engine.end() }
             if new == .background { BackgroundRefresh.schedule() }
-            if new == .active { if !consumeSiriLaunch() { engine.listenOnOpen() }; resyncCalendar(); documents.rescanAll() }
+            if new == .active { if !consumeSiriLaunch() { engine.listenOnOpen() }; resyncCalendar(); documents.rescanAll(); engine.syncMemory() }
             applyScreenLock()
         }
         .onReceive(NotificationCenter.default.publisher(for: .botWakeRequested)) { _ in consumeSiriLaunch() }
-        .onAppear { if !consumeSiriLaunch() { engine.listenOnOpen() }; resyncCalendar(); documents.rescanAll(); applyScreenLock() }
+        .onAppear { if !consumeSiriLaunch() { engine.listenOnOpen() }; resyncCalendar(); documents.rescanAll(); engine.syncMemory(); applyScreenLock() }
         .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in resyncCalendar() }
         .onChange(of: engine.active) { _, _ in applyScreenLock() }
         .onChange(of: prefs.keepAwake) { _, _ in applyScreenLock() }

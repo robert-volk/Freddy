@@ -388,7 +388,7 @@ struct SettingsView: View {
                 LabeledContent("What Freddy knows", value: "\(facts.facts.count) facts")
             }
         } header: { Text("Memory") } footer: {
-            Text("Facts are saved only on this iPhone. You can also say \"remember that…\", \"forget that…\" or \"forget everything about me\".")
+            Text("Facts are saved on this iPhone and, when Home Security is connected, shared with Freddy on Alexa through your home dashboard, so both know the same things. You can also say \"remember that…\", \"forget that…\" or \"forget everything about me\".")
         }
     }
 

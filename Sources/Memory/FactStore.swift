@@ -29,18 +29,37 @@ struct Fact: Identifiable, Codable, Equatable {
     var pinned = false
 }
 
-/// Everything Freddy has learned about you. Stored only on this device (Application Support/BOT/facts.json).
+/// A fact forgotten on this phone that the home dashboard hasn't heard about yet (seconds since 1970).
+struct RemovedFact: Codable, Equatable {
+    var text: String
+    var at: Double
+}
+
+/// A fact as the home dashboard keeps it: Alexa and this phone share one memory.
+struct SharedFact: Codable {
+    var text: String
+    var created: Double
+}
+
+/// Everything Freddy has learned about you (Application Support/BOT/facts.json). When Home Security is set up,
+/// the same facts are kept on the home dashboard so Freddy on Alexa knows them too.
 @MainActor
 final class FactStore: ObservableObject {
     @Published private(set) var facts: [Fact] = []
+    /// Forgotten here since the last memory sync, so the dashboard forgets them too.
+    private(set) var pendingRemovals: [RemovedFact] = []
+    /// Called after any change, so the memory can be shared.
+    var onChange: (@MainActor () -> Void)?
 
     private let fileURL: URL
+    private let removedURL: URL
 
     init() {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let dir = base.appendingPathComponent("BOT", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         fileURL = dir.appendingPathComponent("facts.json")
+        removedURL = dir.appendingPathComponent("facts-removed.json")
         load()
     }
 
@@ -89,7 +108,9 @@ final class FactStore: ObservableObject {
 
     func update(_ fact: Fact, text: String) {
         guard let idx = facts.firstIndex(where: { $0.id == fact.id }) else { return }
+        noteRemoved([facts[idx]])
         facts[idx].text = text
+        facts[idx].created = Date()
         save()
     }
 
@@ -100,12 +121,14 @@ final class FactStore: ObservableObject {
     }
 
     func remove(_ fact: Fact) {
+        noteRemoved(facts.filter { $0.id == fact.id })
         facts.removeAll { $0.id == fact.id }
         save()
     }
 
     func remove(at offsets: IndexSet, in list: [Fact]) {
         let ids = offsets.map { list[$0].id }
+        noteRemoved(facts.filter { ids.contains($0.id) })
         facts.removeAll { ids.contains($0.id) }
         save()
     }
@@ -116,17 +139,46 @@ final class FactStore: ObservableObject {
         let words = Self.words(phrase)
         guard !words.isEmpty else { return 0 }
         let before = facts.count
-        facts.removeAll { f in
+        let gone = facts.filter { f in
             let fw = Self.words(f.text)
             return !fw.isDisjoint(with: words) && Double(fw.intersection(words).count) / Double(words.count) >= 0.5
         }
+        noteRemoved(gone)
+        let ids = Set(gone.map(\.id))
+        facts.removeAll { ids.contains($0.id) }
         if facts.count != before { save() }
         return before - facts.count
     }
 
     func clear() {
+        noteRemoved(facts)
         facts.removeAll()
         save()
+    }
+
+    // MARK: Shared memory (with Freddy on Alexa, through the home dashboard)
+
+    private func noteRemoved(_ gone: [Fact]) {
+        let now = Date().timeIntervalSince1970
+        pendingRemovals += gone.map { RemovedFact(text: $0.text, at: now) }
+        if pendingRemovals.count > 300 { pendingRemovals.removeFirst(pendingRemovals.count - 300) }
+    }
+
+    /// Takes the dashboard's merged list: drops facts forgotten elsewhere (unless learned here again later),
+    /// adds facts learned elsewhere, and clears the removals the dashboard has now received.
+    func applyShared(_ shared: [SharedFact], removed: [RemovedFact], sentRemovals: Int) {
+        let before = facts
+        facts.removeAll { f in
+            removed.contains { $0.at >= f.created.timeIntervalSince1970 && Self.similar($0.text, f.text) }
+        }
+        for s in shared where !facts.contains(where: { Self.similar($0.text, s.text) }) {
+            let clean = s.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard clean.count >= 4 else { continue }
+            let when = s.created > 0 ? Date(timeIntervalSince1970: s.created) : Date()
+            facts.append(Fact(text: clean, category: .other, created: when, lastMentioned: when))
+        }
+        pendingRemovals.removeFirst(min(sentRemovals, pendingRemovals.count))
+        if facts != before { save(notify: false) } else { saveRemovals() }
     }
 
     // MARK: Similarity
@@ -152,13 +204,25 @@ final class FactStore: ObservableObject {
     // MARK: Persistence
 
     private func load() {
+        if let data = try? Data(contentsOf: removedURL),
+           let decoded = try? JSONDecoder().decode([RemovedFact].self, from: data) {
+            pendingRemovals = decoded
+        }
         guard let data = try? Data(contentsOf: fileURL),
               let decoded = try? JSONDecoder().decode([Fact].self, from: data) else { return }
         facts = decoded
     }
 
-    private func save() {
-        guard let data = try? JSONEncoder().encode(facts) else { return }
-        try? data.write(to: fileURL, options: .atomic)
+    private func save(notify: Bool = true) {
+        if let data = try? JSONEncoder().encode(facts) {
+            try? data.write(to: fileURL, options: .atomic)
+        }
+        saveRemovals()
+        if notify { onChange?() }
+    }
+
+    private func saveRemovals() {
+        guard let data = try? JSONEncoder().encode(pendingRemovals) else { return }
+        try? data.write(to: removedURL, options: .atomic)
     }
 }

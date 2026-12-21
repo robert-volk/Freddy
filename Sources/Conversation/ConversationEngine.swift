@@ -52,6 +52,7 @@ final class ConversationEngine: ObservableObject {
     private var greeted = false
     private var pendingExtraction: (user: String, assistant: String)?
     private var toastTask: Task<Void, Never>?
+    private var memorySyncTask: Task<Void, Never>?
     private var bag = Set<AnyCancellable>()
 
     static let claudeKeyAccount = "claude-api-key"
@@ -78,7 +79,21 @@ final class ConversationEngine: ObservableObject {
         calendar.factsProvider = { [weak facts] name in
             facts?.facts.filter { $0.text.localizedCaseInsensitiveContains(name) }.map { $0.text } ?? []
         }
+        facts.onChange = { [weak self] in self?.syncMemory(after: 2) }
         refreshBrain()
+    }
+
+    // MARK: Shared memory
+
+    /// Shares what Freddy knows with Freddy on Alexa (through the home dashboard). Changes made close together go in one sync.
+    func syncMemory(after delay: Double = 0) {
+        guard home.isConfigured else { return }
+        memorySyncTask?.cancel()
+        memorySyncTask = Task { [weak self] in
+            if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
+            guard let self, !Task.isCancelled else { return }
+            _ = await self.home.syncMemory(self.facts)
+        }
     }
 
     var partialHeard: String { listener.partial }
