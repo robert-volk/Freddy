@@ -29,7 +29,7 @@ final class LipSync {
     private(set) var browTimes: [TimeInterval] = []
     private var lastWordStart: TimeInterval = -10
 
-    static var now: TimeInterval { Date().timeIntervalSinceReferenceDate }
+    nonisolated static var now: TimeInterval { Date().timeIntervalSinceReferenceDate }
 
     /// The synthesizer is about to say `word`.
     func word(_ word: String, at start: TimeInterval = LipSync.now) {
